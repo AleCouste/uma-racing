@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Uma Race — Habilidades & Pista Larga</title>
+<style>
+  body { font-family: Arial, sans-serif; background:#dfefff; text-align:center; user-select:none; }
+  h2 { margin-top:10px; }
+  #chooseUma img{ width:90px; margin:8px; cursor:pointer; image-rendering:pixelated; border:3px solid transparent;}
+  #chooseUma img:hover{ border-color:gold; }
+  #raceTrack{ width:100%; height: 240px; background:#c2f0c2; border:3px solid #333; position:relative; overflow-x:auto; overflow-y:hidden; display:none; scroll-behavior:smooth; }
+  /* hide scrollbar */
+  #raceTrack::-webkit-scrollbar { display: none; }
+  #raceTrack { -ms-overflow-style: none; scrollbar-width: none; }
+
+  .uma{ width:64px; height:64px; position:absolute; image-rendering:pixelated; left:0; transition: transform 0.08s linear; }
+  .uma.ability-flash { animation: abilityFlash 300ms ease-out, abilityGlow 3s linear; filter: drop-shadow(0 0 8px rgba(255,240,180,0.9)); transform-origin:center; }
+  @keyframes abilityFlash {
+    0% { transform: scale(1); }
+    20% { transform: scale(1.25); }
+    50% { transform: scale(1.05); }
+    100% { transform: scale(1); }
+  }
+  @keyframes abilityGlow {
+    0% { box-shadow: 0 0 0px rgba(255,240,180,0.0); }
+    50% { box-shadow: 0 0 20px rgba(255,240,180,0.9); }
+    100% { box-shadow: 0 0 0px rgba(255,240,180,0.0); }
+  }
+
+  #controls{ display:none; margin-top:10px; background:white; padding:12px; border-top:3px solid #333; }
+  #abilityArea{ margin-top:8px; }
+  #weatherOverlay{ position:absolute; top:0; left:0; pointer-events:none; display:none; }
+  button{ cursor:pointer; margin:4px; padding:8px 10px; }
+  .danger{ background:#ffb3b3; border:2px solid #900; }
+  #abilityBtn[disabled]{ opacity:0.5; cursor:not-allowed; }
+  #abilityDesc{ font-size:12px; color:#222; margin-top:6px; max-width:520px; margin-left:auto; margin-right:auto; }
+  #finishLine { position:absolute; top:0; width:4px; height:100%; background:#8b0000; }
+  /* small camera shake class for raceTrack */
+  .shake { animation: shakeAnim 300ms linear; }
+  @keyframes shakeAnim {
+    0% { transform: translateX(0); }
+    25% { transform: translateX(6px); }
+    50% { transform: translateX(-6px); }
+    75% { transform: translateX(3px); }
+    100% { transform: translateX(0); }
+  }
+
+  /* selection preview box */
+  #selectionPreview { font-size:13px; margin-top:6px; color:#111; }
+</style>
+</head>
+<body>
+
+<h2>🏇 Uma Race — Habilidades & Pista Larga</h2>
+
+<!-- Selección -->
+<div id="chooseUma">
+  <h3>Elige tu Uma</h3>
+  <div id="chooserRow">
+    <img src="imagenes/KIHL_pose.png" data-i="0" onclick="selectUma(0)" alt="Kihl">
+    <img src="imagenes/OGCP_pose.png" data-i="1" onclick="selectUma(1)" alt="Oguri Cap">
+    <img src="imagenes/VODK_pose.png" data-i="2" onclick="selectUma(2)" alt="Vodka">
+    <img src="imagenes/ELCN_pose.png" data-i="3" onclick="selectUma(3)" alt="El Condor Pasa">
+    <img src="imagenes/MAFK_pose.png" data-i="4" onclick="selectUma(4)" alt="Matikanefukukitaru">
+    <img src="imagenes/TOTI_pose.png" data-i="5" onclick="selectUma(5)" alt="Tokai Teio">
+    <!-- NUEVAS UMAS -->
+    <img src="imagenes/AGTC_pose.png" data-i="6" onclick="selectUma(6)" alt="Agnes Tachyon">
+    <img src="imagenes/DWSC_pose.png" data-i="7" onclick="selectUma(7)" alt="Daiwa Scarlet">
+    <img src="imagenes/GOSP_pose.png" data-i="8" onclick="selectUma(8)" alt="Gold Ship">
+  </div>
+  <div id="selectionPreview">Pasa el cursor sobre una Uma para ver su habilidad.</div>
+</div>
+
+<!-- Pista -->
+<div id="raceTrack">
+  <canvas id="weatherOverlay"></canvas>
+  <div id="finishLine" style="display:none;"></div>
+
+  <img id="uma1" class="uma" style="top: 8px;">
+  <img id="uma2" class="uma" style="top: 48px;">
+  <img id="uma3" class="uma" style="top: 88px;">
+  <img id="uma4" class="uma" style="top: 128px;">
+  <img id="uma5" class="uma" style="top: 168px;">
+  <img id="uma6" class="uma" style="top: 208px;">
+  <img id="uma7" class="uma" style="top: 248px;">
+  <img id="uma8" class="uma" style="top: 288px;">
+  <img id="uma9" class="uma" style="top: 328px;">
+</div>
+
+<!-- Controls -->
+<div id="controls">
+  <div><b>Tu Uma:</b> <span id="playerUmaName">—</span></div>
+  <div>
+    Vel: <span id="sp1">0</span> |
+    Sta: <span id="st1">0</span> |
+    Pow: <span id="pw1">0</span> |
+    Ene: <span id="en1">0</span>
+  </div>
+
+  <div id="abilityArea">
+    <div><b>Habilidad:</b> <span id="abilityName">—</span></div>
+    <div id="abilityDesc">Selecciona una Uma para ver su habilidad.</div>
+    <!-- BUTTON will be shown only when ready and during race -->
+    <button id="abilityBtn" onclick="playerUseAbility()" style="display:none;">💥 Usar Habilidad</button>
+  </div>
+
+  <div style="margin-top:10px;">
+    <button onclick="trainSpeed()">🏃 Entrenar Velocidad</button>
+    <button onclick="trainStamina()">🔥 Entrenar Resistencia</button>
+    <button onclick="trainPower()">💪 Entrenar Potencia</button>
+    <button onclick="rest()">💤 Descansar (8h)</button>
+  </div>
+
+  <div style="margin-top:8px;">
+    <button onclick="startRace()">🏁 Correr</button>
+    <button onclick="openInventory()">👜 Inventario</button>
+    <button onclick="changeWeather()">🌦 Cambiar Clima</button>
+    <button class="danger" onclick="resetGame()">🗑 Nueva Partida</button>
+  </div>
+</div>
+
+<!-- Popup premio -->
+<div id="prizePopup" style="display:none; position:fixed; left:50%; top:40%; transform:translate(-50%,-50%); background:white; padding:14px; border:3px solid #333;">
+  <div>🎉 ¡Ganaste un peluche!</div>
+  <div style="margin-top:8px;"><button onclick="closePrize()">Aceptar</button></div>
+</div>
+
+<script>
+/* ---------------------------
+   Datos y configuración
+   --------------------------- */
+const umas = [
+  "King Halo","Oguri Cap","Vodka",
+  "El Condor Pasa","Matikanefukukitaru","Tokai Teio",
+  "Agnes Tachyon","Daiwa Scarlet","Gold Ship"
+];
+const umaFiles = [
+  "imagenes/KIHL_pose.png",
+  "imagenes/OGCP_pose.png",
+  "imagenes/VODK_pose.png",
+  "imagenes/ELCN_pose.png",
+  "imagenes/MAFK_pose.png",
+  "imagenes/TOTI_pose.png",
+  "imagenes/AGTC_pose.png",
+  "imagenes/DWSC_pose.png",
+  "imagenes/GOSP_pose.png"
+];
+
+// stats por cada uma (índice corresponde a uma global)
+let speed   = [5,5,5,6,4,7,5,5,5];
+let stamina = [5,5,5,7,6,5,5,5,5];
+let power   = [5,5,5,5,8,6,5,5,5];
+
+let inventory = [];
+let energy = 100;
+let weather = "clear"; // clear | rain | snow
+let wins = [0,0,0,0,0,0]; // victorias por uma
+
+let playerIndex = 0;          // que Uma elegiste
+let rivalIndexes = [];        // indices globales de rivales (5)
+let pos = [0,0,0,0,0,0];      // posición px de cada corredor (slot 0..5)
+let racing = false;
+let finishX = 0;              // posición x de la meta (calculada al iniciar carrera)
+
+// elementos DOM
+const raceTrackEl = document.getElementById("raceTrack");
+const umaElems = [
+  document.getElementById("uma1"),
+  document.getElementById("uma2"),
+  document.getElementById("uma3"),
+  document.getElementById("uma4"),
+  document.getElementById("uma5"),
+  document.getElementById("uma6"),
+  document.getElementById("uma7"),
+  document.getElementById("uma8"),
+  document.getElementById("uma9")
+];
+const weatherCanvas = document.getElementById("weatherOverlay");
+const weatherCtx = weatherCanvas.getContext ? weatherCanvas.getContext('2d') : null;
+const finishEl = document.getElementById("finishLine");
+const abilityBtn = document.getElementById("abilityBtn");
+
+// cooldowns (timestamp ms) por cada una global (para habilidades)
+let lastUsed = [0,0,0,0,0,0];
+
+// efectos activos por slot (0..5). objeto: {mult:1.0, expires:timestamp, note:""}
+let activeEffects = [null,null,null,null,null,null];
+
+/* ---------------------------
+   Definición de habilidades
+   NOTA: todas con duration 3s y cooldown 10s (según tu pedido)
+   --------------------------- */
+const abilities = [
+  { name: "Momentum Rush", desc: "Aumenta velocidad temporalmente.", cooldown:10, duration:3, cost:15,
+    apply: function(slot, globalIndex){ activeEffects[slot] = { mult:1.5, expires: Date.now() + this.duration*1000, note:"Momentum Rush" }; }
+  },
+  { name: "Iron Will", desc: "Ignora penalización climática temporal.", cooldown:10, duration:3, cost:15,
+    apply: function(slot, globalIndex){ activeEffects[slot] = { ignoreWeather:true, expires: Date.now() + this.duration*1000, note:"Iron Will" }; }
+  },
+  { name: "Adrenalina", desc: "Duplica potencia temporalmente.", cooldown:10, duration:3, cost:15,
+    apply: function(slot, globalIndex){ activeEffects[slot] = { powMult:2.0, expires: Date.now() + this.duration*1000, note:"Adrenalina" }; }
+  },
+  { name: "Flight Spirit", desc: "Aumenta velocidad si estás detrás.", cooldown:10, duration:3, cost:15,
+    apply: function(slot, globalIndex){ activeEffects[slot] = { conditionalBehind:true, mult:1.3, expires: Date.now() + this.duration*1000, note:"Flight Spirit" }; }
+  },
+  { name: "Lucky Star", desc: "Mayor probabilidad de premio extra temporal.", cooldown:10, duration:3, cost:15,
+    apply: function(slot, globalIndex){ activeEffects[slot] = { lucky:true, expires: Date.now() + this.duration*1000, note:"Lucky Star" }; }
+  },
+  { name: "Victory Step", desc: "Aumenta stats si ganaste anteriormente.", cooldown:10, duration:3, cost:15,
+    apply(s,g){ if(wins[g]>0) activeEffects[s]={ mult:1.15,powMult:1.15,expires:Date.now()+3000 }; }
+  },
+  { name: "Quantum Accel", desc: "Aumenta la velocidad según tu energía restante.", cooldown:10, duration:3, cost:15,
+    apply(s,g){ const bonus = Math.max(1.2, energy/100*1.5); activeEffects[s] = { mult:bonus, expires:Date.now()+3000 }; }
+  },
+  { name: "Scarlet Drive", desc: "Aumenta velocidad y potencia al mismo tiempo.", cooldown:10, duration:3, cost:15,
+    apply(s,g){ activeEffects[s] = { mult:1.4, powMult:1.4, expires:Date.now()+3000 }; }
+  },
+  { name: "Chaos Engine", desc: "Cambia el clima y mejora su rendimiento bajo condiciones adversas.", cooldown:10, duration:3, cost:15,
+    apply(s,g){
+      const types=["clear","rain","snow"];
+      weather = types[Math.floor(Math.random()*types.length)];
+      activeEffects[s] = { ignoreWeather:true, mult:1.3, expires:Date.now()+3000 };
+      drawWeather();
+    }
+  }
+];
+
+/* ---------------------------
+   Utils: Guardado / Carga segura
+   --------------------------- */
+function saveData(){
+  const payload = { speed, stamina, power, inventory, energy, weather, wins, lastUsed };
+  try { localStorage.setItem("umaSave", JSON.stringify(payload)); } catch(e){ console.error(e); }
+}
+function loadData(){
+  const s = localStorage.getItem("umaSave");
+  if(!s) return;
+  try {
+    const d = JSON.parse(s);
+    if(d && Array.isArray(d.speed) && d.speed.length===6){
+      speed = d.speed; stamina = d.stamina; power = d.power;
+      inventory = d.inventory || []; energy = typeof d.energy === 'number' ? d.energy : energy;
+      weather = d.weather || weather; wins = d.wins || wins; lastUsed = d.lastUsed || lastUsed;
+    } else {
+      console.warn("guardado inválido -> reiniciando guardado");
+      localStorage.removeItem("umaSave");
+    }
+  } catch(e){
+    console.error("error parseando guardado:", e);
+    localStorage.removeItem("umaSave");
+  }
+}
+
+/* ---------------------------
+   Mostrar habilidad en selección al pasar cursor
+   --------------------------- */
+const chooserImgs = document.querySelectorAll('#chooserRow img');
+chooserImgs.forEach(img => {
+  img.addEventListener('mouseenter', (e) => {
+    const i = parseInt(img.dataset.i,10);
+    const ab = abilities[i];
+    document.getElementById('selectionPreview').textContent = `${umas[i]} — ${ab.name}: ${ab.desc} (CD ${ab.cooldown}s, dura ${ab.duration}s, cost ${ab.cost} Ene)`;
+  });
+  img.addEventListener('mouseleave', () => {
+    document.getElementById('selectionPreview').textContent = 'Pasa el cursor sobre una Uma para ver su habilidad.';
+  });
+});
+
+/* ---------------------------
+   UI: seleccionar uma / mostrar habilidad
+   --------------------------- */
+function selectUma(idx){
+  playerIndex = idx;
+  // asignar 5 rivales únicos
+  rivalIndexes = [];
+  while(rivalIndexes.length < 5){
+    let r = Math.floor(Math.random()*umas.length);
+    if(r!==playerIndex && !rivalIndexes.includes(r)) rivalIndexes.push(r);
+  }
+  // setear imágenes
+  umaElems[0].src = umaFiles[playerIndex];
+  for(let j=0;j<5;j++){ umaElems[j+1].src = umaFiles[rivalIndexes[j]]; }
+
+  document.getElementById("playerUmaName").textContent = umas[playerIndex];
+  document.getElementById("chooseUma").style.display = "none";
+  document.getElementById("raceTrack").style.display = "block";
+  document.getElementById("controls").style.display = "block";
+
+  // mostrar habilidad
+  const ab = abilities[playerIndex];
+  document.getElementById("abilityName").textContent = ab.name;
+  document.getElementById("abilityDesc").textContent = ab.desc + ` (CD ${ab.cooldown}s, dura ${ab.duration}s, cost ${ab.cost} Ene)`;
+
+  updateAbilityUI();
+  drawWeather();
+  refreshStats();
+}
+
+/* ---------------------------
+   Actualizar UI de stats / habilidad
+   --------------------------- */
+function refreshStats(){
+  document.getElementById("sp1").textContent = speed[playerIndex];
+  document.getElementById("st1").textContent = stamina[playerIndex];
+  document.getElementById("pw1").textContent = power[playerIndex];
+  document.getElementById("en1").textContent = energy;
+  saveData();
+}
+
+function nowMs(){ return Date.now(); }
+
+function abilityReady(globalIdx){
+  const ab = abilities[globalIdx];
+  const last = lastUsed[globalIdx] || 0;
+  return (nowMs() >= last + ab.cooldown*1000);
+}
+
+function updateAbilityUI(){
+  // Button visible ONLY when racing and ability ready and enough energy
+  if(!racing){
+    abilityBtn.style.display = 'none';
+    return;
+  }
+  const ab = abilities[playerIndex];
+  if(abilityReady(playerIndex) && energy >= ab.cost){
+    abilityBtn.style.display = 'inline-block';
+  } else {
+    abilityBtn.style.display = 'none';
+  }
+}
+
+/* ---------------------------
+   Habilidad - uso del jugador
+   --------------------------- */
+function playerUseAbility(){
+  if(!racing){ alert("✨ Las habilidades se usan durante la carrera."); return; }
+  const ab = abilities[playerIndex];
+  if(!abilityReady(playerIndex)){ alert("⏳ Habilidad en cooldown."); return; }
+  if(energy < ab.cost){ alert("⚠️ No tienes suficiente energía."); return; }
+
+  // consumir energía y registrar uso
+  energy -= ab.cost;
+  lastUsed[playerIndex] = nowMs();
+  // activar efecto en el slot del jugador (slot 0)
+  ab.apply(0, playerIndex);
+  // visual
+  playAbilityVisual(0);
+  // tiny camera shake
+  triggerCameraShake();
+  updateAbilityUI();
+  refreshStats();
+}
+
+/* ---------------------------
+   IA: rivales usan habilidad de forma aleatoria respetando cooldown
+   --------------------------- */
+function rivalTryUse(slotIndex){ // slotIndex: 1..5
+  const rGlobal = rivalIndexes[slotIndex-1];
+  const ab = abilities[rGlobal];
+  if(!ab) return;
+  if(!abilityReady(rGlobal)) return;
+  // probabilidad pequeña de usarla en cada frame si cumple cooldown
+  // aumentar prob si están atrás
+  const slotPos = pos[slotIndex] || 0;
+  const maxPos = Math.max(...pos);
+  let prob = 0.0008;
+  if(slotPos < maxPos - 180) prob += 0.004; // si está muy atrás, mayor chance
+  if(Math.random() < prob){
+    lastUsed[rGlobal] = nowMs();
+    ab.apply(slotIndex, rGlobal);
+    playAbilityVisual(slotIndex);
+    triggerCameraShake();
+  }
+}
+
+/* ---------------------------
+   Efecto visual habilidad (mismo color para todas)
+   --------------------------- */
+function playAbilityVisual(slot){
+  const el = umaElems[slot];
+  if(!el) return;
+  el.classList.add('ability-flash');
+  setTimeout(()=> el.classList.remove('ability-flash'), 1000 * 0.9); // mantiene la animación visible un momento
+}
+
+/* ---------------------------
+   Cámara: seguir a la Uma jugadora
+   - usamos scrollLeft del contenedor raceTrackEl
+   --------------------------- */
+function centerCameraOnPlayer(){
+  // center player's x in the view
+  const playerEl = umaElems[0];
+  const track = raceTrackEl;
+  if(!playerEl || !track) return;
+  // get player's absolute position relative to track (left style)
+  const playerX = playerEl.offsetLeft;
+  const center = Math.max(0, playerX - (track.clientWidth / 2) + 32); // +32 to center sprite
+  track.scrollLeft = center;
+}
+
+/* ---------------------------
+   WEATHER: lluvia / nieve / limpio (dibujo simple)
+   --------------------------- */
+function changeWeather(){
+  const types = ["clear","rain","snow"];
+  weather = types[(types.indexOf(weather)+1)%types.length];
+  drawWeather(); saveData();
+}
+function drawWeather(){
+  if(!weatherCtx) return;
+  weatherCanvas.width = window.innerWidth * 2; // canvas wide enough for scrolling (pista doble)
+  weatherCanvas.height = document.getElementById('raceTrack').clientHeight;
+  if(weather === "clear"){ weatherCanvas.style.display = "none"; return; }
+  weatherCanvas.style.display = "block";
+  // animación simple: puntos que caen
+  const drops = [];
+  for(let i=0;i<260;i++){
+    drops.push({ x: Math.random()*weatherCanvas.width, y: Math.random()*weatherCanvas.height, v: (weather==="rain"?6:2) });
+  }
+  function animate(){
+    if(weather === "clear"){ weatherCanvas.style.display="none"; return; }
+    weatherCtx.clearRect(0,0,weatherCanvas.width,weatherCanvas.height);
+    for(let d of drops){
+      if(weather==="rain"){
+        weatherCtx.fillStyle = "rgba(120,160,255,0.8)"; weatherCtx.fillRect(d.x, d.y, 2, 10); d.y += d.v;
+      } else {
+        weatherCtx.fillStyle = "rgba(255,255,255,0.9)"; weatherCtx.beginPath(); weatherCtx.arc(d.x,d.y,2,0,Math.PI*2); weatherCtx.fill(); d.y += d.v;
+      }
+      if(d.y > weatherCanvas.height){ d.y = 0; d.x = Math.random()*weatherCanvas.width; }
+    }
+    requestAnimationFrame(animate);
+  }
+  animate();
+}
+
+/* ---------------------------
+   Entrenamiento / descanso
+   --------------------------- */
+function randomGain(){ return Math.floor(Math.random()*3)+1; }
+function trainSpeed(){ if(energy < 10) return alert("😴 Estás muy cansada."); speed[playerIndex] += randomGain(); energy -= 10; alert("🏃 Entrenaste Velocidad"); refreshStats(); }
+function trainStamina(){ if(energy < 10) return alert("😴 Estás muy cansada."); stamina[playerIndex] += randomGain(); energy -= 10; alert("🔥 Entrenaste Resistencia"); refreshStats(); }
+function trainPower(){ if(energy < 10) return alert("😴 Estás muy cansada."); power[playerIndex] += randomGain(); energy -= 10; alert("💪 Entrenaste Potencia"); refreshStats(); }
+function rest(){ if(energy>=100) return alert("💤 Ya estás al máximo."); energy = Math.min(100, energy + 40); alert("🌙 Descansaste 8 horas"); refreshStats(); }
+
+/* ---------------------------
+   Inventario / Premio
+   --------------------------- */
+function givePrize(extra=false){
+  const n = extra ? 2 : 1;
+  for(let i=0;i<n;i++) inventory.push("🧸 Peluche #" + (inventory.length+1));
+  document.getElementById('prizePopup').style.display = "block";
+  saveData();
+}
+function closePrize(){ document.getElementById('prizePopup').style.display='none'; }
+function openInventory(){ alert("Inventario:\n" + (inventory.length ? inventory.join("\n") : "vacío")); }
+
+/* ---------------------------
+   Reseteo de partida
+   --------------------------- */
+function resetGame(){
+  if(confirm("¿Borrar todo el progreso y comenzar nueva partida?")){
+    localStorage.removeItem("umaSave");
+    location.reload();
+  }
+}
+
+/* ---------------------------
+   Helper: camera shake trigger
+   --------------------------- */
+function triggerCameraShake(){
+  raceTrackEl.classList.add('shake');
+  setTimeout(()=> raceTrackEl.classList.remove('shake'), 300);
+}
+
+/* ---------------------------
+   Carrera: lógica principal
+   - pista más larga: finishX = window.innerWidth * 2 - margin
+   - en cada frame se calculan efectos activos y se aplica IA de uso de habilidades
+   - cámara sigue a la player Uma (centerCameraOnPlayer)
+   --------------------------- */
+function startRace(){
+  if(racing) return;
+  if(energy < 20) return alert("😴 No tienes energía para correr.");
+  racing = true;
+  energy -= 20;
+  // reset posiciones
+  pos = [0,0,0,0,0,0];
+  // calcular meta (doble de ancho)
+  const margin = 220;
+  finishX = Math.max(window.innerWidth*2 - margin, 1200); // mínimo 1200px por si ventana pequeña
+  finishEl.style.left = (finishX) + "px";
+  finishEl.style.display = "block";
+
+  // preparar canvas width accordingly
+  weatherCanvas.width = Math.max(finishX + 400, window.innerWidth*2);
+  weatherCanvas.height = document.getElementById('raceTrack').clientHeight;
+
+  // reset active effects slots
+  activeEffects = [null,null,null,null,null,null];
+
+  // asignar imagenes (asegurar)
+  umaElems[0].src = umaFiles[playerIndex];
+  for(let j=0;j<5;j++) umaElems[j+1].src = umaFiles[rivalIndexes[j]];
+
+  refreshStats();
+  updateAbilityUI();
+  drawWeather();
+
+  function frame(){
+    if(!racing) return;
+
+    const now = Date.now();
+
+    // actualizar efectos expirados
+    for(let s=0;s<6;s++){
+      if(activeEffects[s] && activeEffects[s].expires <= now){
+        activeEffects[s] = null;
+      }
+    }
+
+    for(let i=0;i<6;i++){
+      // IA intenta usar habilidad (para slots 1..5)
+      if(i>=1) rivalTryUse(i);
+
+      // base stats según sea player o rival
+      let baseSpeed, basePower, baseStam;
+      let globalIdx = (i===0) ? playerIndex : rivalIndexes[i-1];
+
+      baseSpeed = speed[globalIdx];
+      basePower = power[globalIdx];
+      baseStam = stamina[globalIdx];
+
+      // aplicar efectos activos del slot
+      let mult = 1.0;
+      let powMult = 1.0;
+      let ignoreWeather = false;
+      let lucky = false;
+      let conditionalBehind = false;
+      let conditionalMult = 1.0;
+
+      const effObj = activeEffects[i];
+      if(effObj){
+        if(effObj.mult) mult *= effObj.mult;
+        if(effObj.powMult) powMult *= effObj.powMult;
+        if(effObj.ignoreWeather) ignoreWeather = true;
+        if(effObj.lucky) lucky = true;
+        if(effObj.conditionalBehind) { conditionalBehind = true; conditionalMult = effObj.mult || 1.0; }
+      }
+
+      // si conditionalBehind y el corredor está detrás del líder, aplicar
+      if(conditionalBehind){
+        const maxPos = Math.max(...pos);
+        if(pos[i] < maxPos - 5){
+          mult *= conditionalMult;
+        }
+      }
+
+      // calcular eficiencia base
+      let eff = baseSpeed + basePower*0.2 + baseStam*0.1;
+      eff = eff * mult * powMult;
+
+      // clima afecta si no ignoreWeather
+      if(!ignoreWeather){
+        if(weather === "rain") eff *= 0.9;
+        if(weather === "snow") eff *= 0.85;
+      }
+
+      // distancia aleatoria para variación
+      const randFactor = (Math.random()*0.6 + 0.7);
+      pos[i] += eff * randFactor;
+
+      // mover elemento
+      umaElems[i].style.left = pos[i] + "px";
+
+      // revisar llegada
+      if(pos[i] >= finishX){
+        racing = false;
+        finishEl.style.display = "none";
+
+        // determinar ganador global index
+        let winnerGlobal = (i===0) ? playerIndex : rivalIndexes[i-1];
+        wins[winnerGlobal] = (wins[winnerGlobal] || 0) + 1;
+
+        // efecto Lucky Star: si activeEffects of winner slot has lucky true, dar extra premio
+        let gaveExtra = false;
+        if(activeEffects[i] && activeEffects[i].lucky && (Math.random() < 0.6)){
+          givePrize(true); gaveExtra = true;
+        } else {
+          givePrize(false);
+        }
+
+        if(i===0){
+          alert("🏆 ¡Ganaste la carrera!" + (gaveExtra ? " + premio extra por Lucky Star!" : ""));
+        } else {
+          alert("😿 Perdiste... sigue entrenando.");
+        }
+        refreshStats();
+        return;
+      }
+    }
+
+    // centrar cámara en la player Uma
+    centerCameraOnPlayer();
+
+    // actualizar UI de habilidad (boton aparece solo cuando listo)
+    updateAbilityUI();
+
+    requestAnimationFrame(frame);
+  }
+  frame();
+}
+
+/* ---------------------------
+   Uso de habilidad por slot externo (no jugador)
+   apply ya maneja activar effect en el slot
+   --------------------------- */
+function activateAbilityForSlotByGlobal(slot, globalIndex){
+  const ab = abilities[globalIndex];
+  if(!ab) return;
+  lastUsed[globalIndex] = nowMs();
+  ab.apply(slot, globalIndex);
+  playAbilityVisual(slot);
+  triggerCameraShake();
+}
+
+/* ---------------------------
+   Rival use ability helper
+   (redifinida abajo: uses abilityReady)
+   --------------------------- */
+function rivalTryUse(slotIndex){
+  // implemented above per frame - left for clarity (actual logic in frame uses rivalTryUse too)
+  const gIndex = rivalIndexes[slotIndex-1];
+  const ab = abilities[gIndex];
+  if(!ab) return;
+  if(!abilityReady(gIndex)) return;
+  // heuristic probability
+  const slotPos = pos[slotIndex] || 0;
+  const maxPos = Math.max(...pos);
+  let prob = 0.0008;
+  if(slotPos < maxPos - 180) prob += 0.004;
+  if(Math.random() < prob){
+    lastUsed[gIndex] = nowMs();
+    ab.apply(slotIndex, gIndex);
+    playAbilityVisual(slotIndex);
+    triggerCameraShake();
+  }
+}
+
+/* ---------------------------
+   Carga inicial
+   --------------------------- */
+loadData();
+drawWeather();
+refreshStats();
+
+// mantener actualización periódica del UI de habilidad (cada 0.5s)
+setInterval(updateAbilityUI, 500);
+
+// asegurar responsive canvas resize
+window.addEventListener('resize', ()=> {
+  weatherCanvas.width = Math.max(finishX + 400, window.innerWidth*2);
+  weatherCanvas.height = document.getElementById('raceTrack').clientHeight;
+});
+
+</script>
+</body>
+</html>
